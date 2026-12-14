@@ -1,13 +1,20 @@
-FROM php:8.1-fpm-alpine
+FROM php:8.4-fpm-alpine
 
-# install linux headers package
-RUN apk add --update linux-headers
+# Reject cached base images older than the November 2026 security release.
+RUN php -r 'exit(PHP_VERSION_ID >= 80428 ? 0 : 1);'
 
-RUN \
-    apk add --no-cache $PHPIZE_DEPS su-exec postgresql-dev tidyhtml tidyhtml-dev git libpng-dev libjpeg-turbo-dev freetype-dev tar libzip-dev zip && \
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+
+RUN apk add --no-cache $PHPIZE_DEPS linux-headers su-exec postgresql-dev tidyhtml tidyhtml-dev git libpng-dev libjpeg-turbo-dev freetype-dev tar libzip-dev zip && \
     pecl install xdebug && \
-    docker-php-ext-configure pcntl --enable-pcntl && \
-    NPROC=$(grep -c ^processor /proc/cpuinfo 2>/dev/null || 1) && \
-    docker-php-ext-install -j${NPROC} gd && \
-    docker-php-ext-enable xdebug
-RUN docker-php-ext-install gd pdo pdo_pgsql tidy exif pcntl bcmath zip
+    docker-php-ext-enable xdebug && \
+    docker-php-ext-install -j"$(nproc)" gd pdo_pgsql tidy exif pcntl bcmath zip
+
+# The import controller uses the native YAML extension.
+RUN apk add --no-cache yaml-dev && \
+    pecl install yaml && \
+    docker-php-ext-enable yaml
+
+# Keep PHP diagnostics out of FastCGI responses.
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+ENV XDEBUG_MODE=off

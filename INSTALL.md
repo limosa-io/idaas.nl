@@ -4,7 +4,7 @@
 This installation documentation is nothing more than a raw sketch.
 
 * nginx
-* php
+* PHP 8.4.28 or later in the 8.4 series
 * redis
 * postgres / citus
 
@@ -78,14 +78,38 @@ echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf
 sudo sysctl -p
 ~~~
 
-## Ubuntu
+## Updating PHP for an existing Compose demo
 
-~~~
-sudo apt-get install php7.2-sqlite
-sudo apt install php7.2-bcmath
+The web and migration containers share `docker/php/Dockerfile`. Rebuild both
+with the latest PHP 8.4 image. The build rejects versions before 8.4.28.
+See the [PHP release notes](https://www.php.net/ChangeLog-8.php#8.4.28).
+
+Run these commands from the repository root with the same Compose project
+and environment as the running demo. The web service will be briefly unavailable.
+The migration service also seeds demo accounts, so leave it stopped during
+a runtime-only update.
+
+~~~sh
+docker compose build --pull php-fpm php-fpm-migrate
+docker compose stop php-fpm
+docker compose run --rm --no-deps -w /var/www php-fpm composer install --no-interaction
+docker compose up -d --no-deps --force-recreate php-fpm
+docker compose restart nginx
+docker compose exec php-fpm php-fpm -v
+docker compose exec -w /var/www php-fpm composer check-platform-reqs
 ~~~
 
-## Finaly
+Verify that FPM reports PHP 8.4.28 or later in the 8.4 series and that all
+platform checks pass. The Kubernetes example uses a separate local image
+(`idaas_nl`). Rebuilding Compose services does not update that image or
+any remote deployments.
+
+## Native installation
+
+Use matching PHP 8.4 CLI, FPM, SQLite, BCMath and YAML packages. Run
+`composer install` and `composer check-platform-reqs` before continuing.
+
+## Finish installation
 
 ~~~
 cd frontend
