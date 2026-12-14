@@ -1,20 +1,26 @@
 name: CI
 
-on: [push]
+on: [push, pull_request]
+
+permissions:
+  contents: read
 
 jobs:
   build-test:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v1
-    - uses: php-actions/composer@v6
-      with:
-        php_version: 8
-    - uses: php-actions/phpunit@v3
-      with:
-        configuration: phpunit.xml
-        memory_limit: 256M
-        php_version: 8
-        version: 8.5
-        php_extensions: yaml
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the PHP-FPM image
+        run: docker build --pull -t idaas-php:ci docker/php
+      - name: Check PHP-FPM and run Laravel tests
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD:/app" -w /app idaas-php:ci sh -ec '
+              php-fpm -t
+              composer install --no-interaction --no-progress
+              composer check-platform-reqs
+              php -d memory_limit=256M vendor/bin/phpunit
+            '
